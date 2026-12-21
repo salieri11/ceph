@@ -748,6 +748,7 @@ void Server::handle_client_session(const cref_t<MClientSession> &m)
 
       if (client_metadata.features.empty())
 	infer_supported_features(session, client_metadata);
+      drop_charmap_feature_for_kernel(client_metadata);
 
       dout(20) << __func__ << " CEPH_SESSION_REQUEST_OPEN metadata entries:" << dendl;
       dout(20) << " features: '" << client_metadata.features << "'" << dendl;
@@ -1116,6 +1117,7 @@ version_t Server::prepare_force_open_sessions(map<client_t,entity_inst_t>& cm,
 	     session->is_stale());
       sseq = 0;
     }
+    drop_charmap_feature_for_kernel(session->info.client_metadata);
     smap[p->first] = make_pair(session, sseq);
     session->inc_importing();
   }
@@ -1673,6 +1675,7 @@ void Server::handle_client_reconnect(const cref_t<MClientReconnect> &m)
     } else {
       if (session->info.client_metadata.features.empty())
 	infer_supported_features(session,  session->info.client_metadata);
+      drop_charmap_feature_for_kernel(session->info.client_metadata);
 
       feature_bitset_t missing_features = required_client_features;
       missing_features -= session->info.client_metadata.features;
@@ -1786,6 +1789,21 @@ void Server::handle_client_reconnect(const cref_t<MClientReconnect> &m)
   }
 }
 
+void Server::drop_charmap_feature_for_kernel(client_metadata_t& client_metadata)
+{
+  // Linux 7.1 through 7.4 advertise CephFS feature bit 22 for subvolume
+  // metrics. Userspace assigned that bit to CEPHFS_FEATURE_CHARMAP. No kernel
+  // client applies a charmap; a kernel that learns to needs a new feature bit.
+  // https://tracker.ceph.com/issues/84955
+  auto it = client_metadata.find("kernel_version");
+  if (it == client_metadata.end() ||
+      !client_metadata.features.test(CEPHFS_FEATURE_CHARMAP))
+    return;
+  dout(10) << __func__ << " ignoring CEPHFS_FEATURE_CHARMAP from kernel "
+      << it->second << dendl;
+  client_metadata.features.erase(CEPHFS_FEATURE_CHARMAP);
+}
+
 void Server::infer_supported_features(Session *session, client_metadata_t& client_metadata)
 {
   int supported = -1;
@@ -1824,6 +1842,7 @@ void Server::update_required_client_features()
     set<Session*> sessions;
     mds->sessionmap.get_client_session_set(sessions);
     for (auto session : sessions) {
+      drop_charmap_feature_for_kernel(session->info.client_metadata);
       feature_bitset_t missing_features = required_client_features;
       missing_features -= session->info.client_metadata.features;
       if (!missing_features.empty()) {

@@ -1,4 +1,5 @@
-# charmap is only supported by the userspace Client at this time
+# charmap is only supported by the userspace Client at this time.
+# Kernel clients are covered by charmap-kclient.yaml.
 teuthology:
   postmerge:
   - if not is_fuse() then reject() end

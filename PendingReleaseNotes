@@ -7,6 +7,12 @@
   last stripe unit of an object to be improperly overwritten with zeros. Fast EC
   pools, Replicated pools, krbd, and RGW were not affected.
 
+* CephFS: The MDS ignores ``CEPHFS_FEATURE_CHARMAP`` on sessions that send
+  ``kernel_version``. Linux 7.1 through 7.4 advertise feature bit 22 for
+  subvolume metrics, and the MDS uses that bit for charmap. Those kernel
+  clients are refused in charmap directories and cannot mount when charmap
+  is a required client feature. See https://tracker.ceph.com/issues/84955.
+
 * CephFS: The new ``client_reconnect_stale_interval`` option sets how often a
   client with ``client_reconnect_stale`` may reconnect by itself after being
   blocklisted: it used to be a fixed 30 minutes, which stays the default, and 0
